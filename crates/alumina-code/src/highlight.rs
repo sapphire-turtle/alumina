@@ -153,11 +153,10 @@ pub fn highlighted_job(
     job.wrap.max_width = wrap_width;
     if code.is_empty() {
         // As `LayoutJob::simple`: an empty text still has a section, for its row height.
-        job.sections.push(LayoutSection {
-            leading_space: 0.0,
-            byte_range: ByteIndex(0)..ByteIndex(0),
-            format: TextFormat::simple(font.clone(), color),
-        });
+        job.sections.push(LayoutSection::new(
+            ByteIndex(0)..ByteIndex(0),
+            TextFormat::simple(font.clone(), color),
+        ));
     }
     let mut start = 0;
     while start < code.len() {
@@ -166,11 +165,10 @@ pub fn highlighted_job(
             .iter()
             .position(|c| *c != run)
             .map_or(code.len(), |n| start + n);
-        job.sections.push(LayoutSection {
-            leading_space: 0.0,
-            byte_range: ByteIndex(start)..ByteIndex(end),
-            format: TextFormat::simple(font.clone(), run),
-        });
+        job.sections.push(LayoutSection::new(
+            ByteIndex(start)..ByteIndex(end),
+            TextFormat::simple(font.clone(), run),
+        ));
         start = end;
     }
     job

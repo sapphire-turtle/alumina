@@ -21,7 +21,7 @@ alumina-datetime = { workspace = true }
 alumina-markdown = { workspace = true }
 # The window, on the egui the widgets use. Its default `system_fonts` finds a system font
 # for the Japanese labels, which egui's own fonts lack.
-eframe = "0.37"
+eframe = "0.38"
 # The Rust highlighter: syntect's bundled syntaxes, with the pure-Rust regex engine.
 syntect = { version = "5", default-features = false, features = ["default-syntaxes", "regex-fancy"] }
 tracing = { workspace = true }
@@ -32,6 +32,6 @@ tracing-subscriber = { workspace = true, features = ["fmt", "env-filter"] }
 [build-dependencies]
 # Embeds the icon in the Windows executable. The only corundum crate here, and only at
 # build time: nothing of it is linked into the demo.
-corundum-framework-build = "0.11.0"
+corundum-framework-build = "0.13.2"
 # Renders the window's icon. The version corundum-framework-build renders with.
 resvg = { version = "0.50", default-features = false }
