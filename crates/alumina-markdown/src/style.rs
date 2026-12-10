@@ -47,7 +47,7 @@ impl MarkdownStyle {
             mark_color: visuals.weak_text_color(),
             link_color: visuals.hyperlink_color,
             quote_color: visuals.weak_text_color(),
-            code_background: visuals.code_bg_color,
+            code_background: visuals.code.bg_color,
             code_theme: CodeTheme::from_visuals(visuals),
         }
     }
