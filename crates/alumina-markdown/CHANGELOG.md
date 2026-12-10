@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1](https://github.com/sapphire-turtle/alumina/compare/alumina-markdown-v0.2.0...alumina-markdown-v0.2.1) - 2026-12-10
+
+### Fixed
+
+- build with egui 0.38
+
+### Other
+
+- *(deps)* Bump the cargo group with 7 updates
+
 ## [0.2.0](https://github.com/sapphire-turtle/alumina/compare/alumina-markdown-v0.1.0...alumina-markdown-v0.2.0) - 2026-11-05
 
 ### Added

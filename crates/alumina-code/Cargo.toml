@@ -1,6 +1,6 @@
 [package]
 name = "alumina-code"
-version = "0.1.0"
+version = "0.1.1"
 description = "A code editor for egui that keeps the indentation"
 edition.workspace = true
 license.workspace = true
