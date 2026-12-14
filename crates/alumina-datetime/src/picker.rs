@@ -356,6 +356,10 @@ impl TimeFormat {
         }
         let (h, pm) = to_12h(time.hour() as u32);
         let word = if pm { &labels.pm } else { &labels.am };
+        // English keeps the %I zero-pad ("03:00 PM"); a Japanese word reads unpadded
+        // ("午後 3:00"), matching how the hour is spoken.
+        let pad = labels.am.len() <= 2 && labels.pm.len() <= 2;
+        let h = if pad { format!("{h:02}") } else { h.to_string() };
         let clock = if self.seconds {
             format!("{h}:{:02}:{:02}", time.minute(), time.second())
         } else {
@@ -383,24 +387,44 @@ impl TimeFormat {
 }
 
 /// Reads a time a user typed: 24-hour or 12-hour, with the AM/PM word before or after.
+/// The words recognised are English `am`/`pm` (any case) and Japanese 午前/午後; a custom
+/// `Labels` is read by [`parse_time_with`].
 pub fn parse_time(s: &str) -> Option<Time> {
+    parse_time_with(s, &Labels::default())
+}
+
+/// Reads a time as [`TimeFormat::show`] writes it, for any `labels`: the AM/PM word is
+/// matched against `labels.am` / `labels.pm` (case-insensitively), before or after the
+/// clock per `labels.ampm_first`.
+pub fn parse_time_with(s: &str, labels: &Labels) -> Option<Time> {
     let s = s.trim();
     ["%H:%M:%S", "%H:%M", "%I:%M:%S %p", "%I:%M %p"]
         .iter()
         .find_map(|f| Time::strptime(f, s).ok())
         .or_else(|| {
-            // A leading AM/PM word (Japanese order, or a custom `labels.am`/`labels.pm`):
-            // "午後 3:00", "PM 3:00", "午前 12:05".
-            let (word, rest) = s.split_once(' ')?;
-            let pm = word.eq_ignore_ascii_case("pm") || word.eq_ignore_ascii_case("午後");
-            let am = word.eq_ignore_ascii_case("am") || word.eq_ignore_ascii_case("午前");
-            if !pm && !am {
+            // The configured AM/PM word, before or after the clock.
+            let am = labels.am.trim();
+            let pm = labels.pm.trim();
+            let (word, rest) = if let Some((w, r)) = s.split_once(' ') {
+                (w, r)
+            } else if let Some((r, w)) = s.rsplit_once(' ') {
+                (w, r)
+            } else {
+                return None;
+            };
+            let word = word.trim();
+            let is_pm =
+                word.eq_ignore_ascii_case(pm) || word == pm || word.eq_ignore_ascii_case("午後");
+            let is_am =
+                word.eq_ignore_ascii_case(am) || word == am || word.eq_ignore_ascii_case("午前");
+            if !is_pm && !is_am {
                 return None;
             }
+            let rest = rest.trim();
             let t = ["%I:%M:%S", "%I:%M"]
                 .iter()
                 .find_map(|f| Time::strptime(f, rest).ok())?;
-            let hour = match (t.hour(), pm) {
+            let hour = match (t.hour(), is_pm) {
                 (12, true) => 12,
                 (12, false) => 0,
                 (h, true) => h + 12,
@@ -410,6 +434,16 @@ pub fn parse_time(s: &str) -> Option<Time> {
         })
 }
 
+/// Reads a date and time as [`TimeFormat::show`] writes it, for any `labels`.
+fn parse_datetime_with(s: &str, labels: &Labels) -> Option<DateTime> {
+    let s = s.trim();
+    let (date, rest) = s.split_once(' ').or_else(|| s.split_once('T'))?;
+    let date = Date::strptime(DAY_FMT, date).ok()?;
+    let time = parse_time_with(rest, labels)?;
+    Some(date.to_datetime(time))
+}
+
+#[cfg(test)]
 fn parse_datetime(s: &str) -> Option<DateTime> {
     let s = s.trim();
     [
@@ -474,7 +508,7 @@ impl Widget for TimePickerButton<'_> {
                 id.with("field"),
                 &*time,
                 |t| format.show(*t, &config.labels),
-                parse_time,
+                |s| parse_time_with(s, &config.labels),
                 format.pattern(),
             ) {
                 *time = t;
@@ -635,18 +669,19 @@ impl Widget for DateTimePickerButton<'_> {
         let opening = button.clicked();
         let mut changed = false;
         popup(&button, id, |ui| {
-            let field_fmt = if format.seconds {
-                "%Y-%m-%d %H:%M:%S"
-            } else {
-                "%Y-%m-%d %H:%M"
-            };
             let mut state = popup_state(ui, id, opening, || CalendarState::new(datetime.date()));
             if let Some(dt) = value_field(
                 ui,
                 id.with("field"),
                 &*datetime,
-                |dt| dt.strftime(field_fmt).to_string(),
-                parse_datetime,
+                |dt| {
+                    format!(
+                        "{} {}",
+                        dt.date().strftime(DAY_FMT),
+                        format.show(dt.time(), &config.labels)
+                    )
+                },
+                |s| parse_datetime_with(s, &config.labels),
                 "YYYY-MM-DD HH:MM",
             ) {
                 *datetime = dt;

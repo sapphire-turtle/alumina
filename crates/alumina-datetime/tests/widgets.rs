@@ -528,9 +528,9 @@ fn japanese_12h_show_puts_pm_before_the_hour() {
     assert_eq!(f.show(t, &l), "午後 3:00");
     let t_am = Time::new(9, 30, 0, 0).unwrap();
     assert_eq!(f.show(t_am, &l), "午前 9:30");
-    // English default keeps "3:00 PM".
+    // English default keeps the zero-padded "03:00 PM" (as %I always did).
     let en = Labels::default();
-    assert_eq!(f.show(t, &en), "3:00 PM");
+    assert_eq!(f.show(t, &en), "03:00 PM");
 }
 
 #[test]
