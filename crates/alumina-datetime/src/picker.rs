@@ -4,8 +4,9 @@ use egui::{Id, IdSalt, Popup, PopupCloseBehavior, Response, Ui, Widget};
 use jiff::ZonedDateTime;
 use jiff::civil::{Date, DateTime, Time};
 
+use crate::drum::to_12h;
 use crate::icons::small_button;
-use crate::{Calendar, CalendarConfig, CalendarState, DayBadge, Period, PeriodKind, TimeDrum};
+use crate::{Calendar, CalendarConfig, CalendarState, DayBadge, Labels, Period, PeriodKind, TimeDrum};
 
 const DAY_FMT: &str = "%Y-%m-%d";
 
@@ -346,6 +347,27 @@ impl TimeFormat {
         }
     }
 
+    /// The time as the button reads it, with the AM/PM word and its position from `labels`
+    /// (English: "3:00 PM"; Japanese with `ampm_first`: "午後 3:00"). 24-hour times are
+    /// unchanged.
+    pub fn show(&self, time: Time, labels: &Labels) -> String {
+        if !self.hour12 {
+            return time.strftime(self.pattern()).to_string();
+        }
+        let (h, pm) = to_12h(time.hour() as u32);
+        let word = if pm { &labels.pm } else { &labels.am };
+        let clock = if self.seconds {
+            format!("{h}:{:02}:{:02}", time.minute(), time.second())
+        } else {
+            format!("{h}:{:02}", time.minute())
+        };
+        if labels.ampm_first {
+            format!("{word} {clock}")
+        } else {
+            format!("{clock} {word}")
+        }
+    }
+
     fn drum<'a>(
         &self,
         id: impl egui::AsIdSalt,
@@ -360,11 +382,32 @@ impl TimeFormat {
     }
 }
 
-fn parse_time(s: &str) -> Option<Time> {
+/// Reads a time a user typed: 24-hour or 12-hour, with the AM/PM word before or after.
+pub fn parse_time(s: &str) -> Option<Time> {
     let s = s.trim();
     ["%H:%M:%S", "%H:%M", "%I:%M:%S %p", "%I:%M %p"]
         .iter()
         .find_map(|f| Time::strptime(f, s).ok())
+        .or_else(|| {
+            // A leading AM/PM word (Japanese order, or a custom `labels.am`/`labels.pm`):
+            // "午後 3:00", "PM 3:00", "午前 12:05".
+            let (word, rest) = s.split_once(' ')?;
+            let pm = word.eq_ignore_ascii_case("pm") || word.eq_ignore_ascii_case("午後");
+            let am = word.eq_ignore_ascii_case("am") || word.eq_ignore_ascii_case("午前");
+            if !pm && !am {
+                return None;
+            }
+            let t = ["%I:%M:%S", "%I:%M"]
+                .iter()
+                .find_map(|f| Time::strptime(f, rest).ok())?;
+            let hour = match (t.hour(), pm) {
+                (12, true) => 12,
+                (12, false) => 0,
+                (h, true) => h + 12,
+                (h, false) => h,
+            };
+            Time::new(hour, t.minute(), t.second(), 0).ok()
+        })
 }
 
 fn parse_datetime(s: &str) -> Option<DateTime> {
@@ -422,7 +465,7 @@ impl Widget for TimePickerButton<'_> {
             format,
             config,
         } = self;
-        let mut button = ui.button(time.strftime(format.pattern()).to_string());
+        let mut button = ui.button(format.show(*time, &config.labels));
         let id = ui.make_persistent_id(id_salt);
         let mut changed = false;
         popup(&button, id, |ui| {
@@ -430,7 +473,7 @@ impl Widget for TimePickerButton<'_> {
                 ui,
                 id.with("field"),
                 &*time,
-                |t| t.strftime(format.pattern()).to_string(),
+                |t| format.show(*t, &config.labels),
                 parse_time,
                 format.pattern(),
             ) {
@@ -583,8 +626,11 @@ impl Widget for DateTimePickerButton<'_> {
             format,
             config,
         } = self;
-        let pattern = format!("{DAY_FMT} {}", format.pattern());
-        let mut button = ui.button(datetime.strftime(&pattern).to_string());
+        let mut button = ui.button(format!(
+            "{} {}",
+            datetime.date().strftime(DAY_FMT),
+            format.show(datetime.time(), &config.labels)
+        ));
         let id = ui.make_persistent_id(id_salt);
         let opening = button.clicked();
         let mut changed = false;

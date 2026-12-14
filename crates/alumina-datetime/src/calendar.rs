@@ -329,8 +329,8 @@ fn heading(ui: &mut Ui, state: &mut CalendarState, config: &CalendarConfig, widt
 
     let year = i32::from(state.cursor.year());
     let text = match state.view {
-        CalendarView::Days => format!("{} {year}", labels.month(state.cursor.month() as u32)),
-        CalendarView::Months => year.to_string(),
+        CalendarView::Days => labels.format_month_heading(state.cursor.month() as u32, year),
+        CalendarView::Months => labels.format_year_heading(year),
         CalendarView::Years => {
             let first = decade_start(year);
             format!("{first} – {}", first + 9)

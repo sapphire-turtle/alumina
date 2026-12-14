@@ -6,8 +6,8 @@
 use alumina_datetime::jiff::civil::{Date, DateTime, Time};
 use alumina_datetime::{
     Calendar, CalendarConfig, CalendarIcons, CalendarState, CalendarView, DatePickerButton,
-    DateTimePicker, DateTimePickerButton, Drum, Period, PeriodKind, PeriodPickerButton, TimeDrum,
-    TimePickerButton,
+    DateTimePicker, DateTimePickerButton, Drum, Labels, Period, PeriodKind, PeriodPickerButton,
+    TimeDrum, TimeFormat, TimePickerButton, parse_time,
 };
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
@@ -487,4 +487,69 @@ fn a_non_square_chevron_icon_leaves_the_button_alone() {
         bytes: wide.as_bytes().into(),
     });
     assert_eq!(rect(icons), rect(CalendarIcons::default()));
+}
+/// Japanese labels: "2026年11月" heading, "午後 3:00" on the 12-hour button.
+fn japanese_labels() -> Labels {
+    let mut l = Labels::default();
+    l.months = [
+        "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月",
+    ]
+    .map(String::from);
+    l.months_short = l.months.clone();
+    l.weekdays_short = ["月", "火", "水", "木", "金", "土", "日"].map(String::from);
+    l.month_heading = "{year}年{month}".into();
+    l.year_heading = "{year}年".into();
+    l.am = "午前".into();
+    l.pm = "午後".into();
+    l.ampm_first = true;
+    l
+}
+
+#[test]
+fn japanese_month_heading_reads_year_first() {
+    let l = japanese_labels();
+    assert_eq!(l.format_month_heading(11, 2026), "2026年11月");
+    assert_eq!(l.format_year_heading(2026), "2026年");
+    // The English default keeps "November 2026".
+    let en = Labels::default();
+    assert_eq!(en.format_month_heading(11, 2026), "November 2026");
+    assert_eq!(en.format_year_heading(2026), "2026");
+}
+
+#[test]
+fn japanese_12h_show_puts_pm_before_the_hour() {
+    let l = japanese_labels();
+    let f = TimeFormat {
+        seconds: false,
+        hour12: true,
+        minute_step: 1,
+    };
+    let t = Time::new(15, 0, 0, 0).unwrap();
+    assert_eq!(f.show(t, &l), "午後 3:00");
+    let t_am = Time::new(9, 30, 0, 0).unwrap();
+    assert_eq!(f.show(t_am, &l), "午前 9:30");
+    // English default keeps "3:00 PM".
+    let en = Labels::default();
+    assert_eq!(f.show(t, &en), "3:00 PM");
+}
+
+#[test]
+fn japanese_year_heading_in_months_view() {
+    let l = japanese_labels();
+    assert_eq!(l.format_year_heading(2026), "2026年");
+    let en = Labels::default();
+    assert_eq!(en.format_year_heading(2026), "2026");
+}
+#[test]
+fn parse_time_accepts_a_leading_ampm_word() {
+    // Japanese order and English custom words both parse.
+    assert_eq!(parse_time("午後 3:00").map(|t| t.hour()), Some(15));
+    assert_eq!(parse_time("午前 12:05").map(|t| t.hour()), Some(0));
+    assert_eq!(parse_time("PM 3:00").map(|t| t.hour()), Some(15));
+    assert_eq!(parse_time("AM 12:00").map(|t| t.hour()), Some(0));
+    // Plain forms still work.
+    assert_eq!(parse_time("09:30").map(|t| t.hour()), Some(9));
+    assert_eq!(parse_time("03:00 PM").map(|t| t.hour()), Some(15));
+    // Seconds too.
+    assert_eq!(parse_time("午後 3:00:30").map(|t| t.hour()), Some(15));
 }
