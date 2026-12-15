@@ -3,18 +3,18 @@
 use std::sync::Arc;
 
 use alumina_datetime::jiff::ZonedDateTime;
-use alumina_datetime::jiff::civil::{Date, DateTime, Time, Weekday};
+use alumina_datetime::jiff::civil::{Date, DateTime, Time};
 use alumina_datetime::{
     Calendar, CalendarConfig, CalendarState, DatePickerButton, DateTimePicker,
     DateTimePickerButton, Drum, Labels, Period, PeriodKind, PeriodPickerButton, TimeDrum,
-    TimeFormat, TimePickerButton,
+    TimeFormat, TimePickerButton, WeekRule,
 };
 use eframe::egui;
 
 pub struct DateTimeDemo {
     // Shared settings.
     japanese: bool,
-    first_weekday: Weekday,
+    week_rule: WeekRule,
     week_numbers: bool,
     cell_size: f32,
     badges: bool,
@@ -47,7 +47,7 @@ impl Default for DateTimeDemo {
         let now = now.date().at(now.hour(), now.minute(), 0, 0);
         Self {
             japanese: false,
-            first_weekday: Weekday::Monday,
+            week_rule: WeekRule::default(),
             week_numbers: true,
             cell_size: 28.0,
             badges: true,
@@ -102,7 +102,7 @@ fn fake_entries(d: Date) -> usize {
 impl DateTimeDemo {
     fn config(&self) -> CalendarConfig {
         let mut config = CalendarConfig::default()
-            .first_weekday(self.first_weekday)
+            .week_rule(self.week_rule)
             .show_week_numbers(self.week_numbers)
             .cell_size(self.cell_size);
         if self.japanese {
@@ -152,11 +152,11 @@ impl DateTimeDemo {
     fn settings(&mut self, ui: &mut egui::Ui) {
         ui.checkbox(&mut self.japanese, "日本語の表示");
         ui.horizontal(|ui| {
-            ui.label("Week starts on");
-            ui.selectable_value(&mut self.first_weekday, Weekday::Monday, "Mon");
-            ui.selectable_value(&mut self.first_weekday, Weekday::Sunday, "Sun");
+            ui.label("Week rule");
+            ui.selectable_value(&mut self.week_rule, WeekRule::Iso, "ISO (Mon)");
+            ui.selectable_value(&mut self.week_rule, WeekRule::Us, "US (Sun)");
         });
-        ui.checkbox(&mut self.week_numbers, "Week numbers (Monday weeks)");
+        ui.checkbox(&mut self.week_numbers, "Week numbers");
         ui.checkbox(&mut self.badges, "Entry dots");
         ui.add(egui::Slider::new(&mut self.cell_size, 20.0..=44.0).text("Cell size"));
         ui.separator();

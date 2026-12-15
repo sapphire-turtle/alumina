@@ -5,7 +5,7 @@ use std::sync::{Arc, LazyLock};
 use jiff::ZonedDateTime;
 use jiff::civil::{Date, Weekday};
 
-use crate::{CalendarIcons, PeriodKind};
+use crate::{CalendarIcons, PeriodKind, WeekRule};
 
 /// Every word the widgets show. [`Labels::default`] is English; an app passes its own
 /// translation (corundum's Fluent strings, say) through [`CalendarConfig::labels`].
@@ -119,9 +119,10 @@ pub struct CalendarConfig {
     pub labels: Arc<Labels>,
     /// The app's icons for the buttons; none by default (arrows drawn, words for the rest).
     pub icons: Arc<CalendarIcons>,
-    /// The day the weeks start on: the first column, and the weeks a week pick spans.
-    pub first_weekday: Weekday,
-    /// A column of ISO week numbers before the days (when weeks start on Monday).
+    /// How weeks are numbered and on which day they start, as a pair: the first column,
+    /// the weeks a week pick spans, and the numbers the week-number column shows.
+    pub week_rule: WeekRule,
+    /// A column of week numbers before the days, numbered by [`week_rule`](Self::week_rule).
     pub show_week_numbers: bool,
     /// The side of a day's cell, in points.
     pub cell_size: f32,
@@ -134,7 +135,7 @@ impl Default for CalendarConfig {
         Self {
             labels: ENGLISH.clone(),
             icons: Arc::default(),
-            first_weekday: Weekday::Monday,
+            week_rule: WeekRule::default(),
             show_week_numbers: false,
             cell_size: 28.0,
             today: None,
@@ -154,9 +155,16 @@ impl CalendarConfig {
         self
     }
 
-    pub fn first_weekday(mut self, day: Weekday) -> Self {
-        self.first_weekday = day;
+    /// How weeks are numbered and which day they start on. The default is ISO 8601:
+    /// Monday weeks, the week holding Jan 4 numbered 1.
+    pub fn week_rule(mut self, rule: WeekRule) -> Self {
+        self.week_rule = rule;
         self
+    }
+
+    /// The day the weeks start on, from [`week_rule`](Self::week_rule).
+    pub fn first_weekday(&self) -> Weekday {
+        self.week_rule.first_weekday()
     }
 
     pub fn show_week_numbers(mut self, show: bool) -> Self {
@@ -178,8 +186,8 @@ impl CalendarConfig {
         self.today.unwrap_or_else(|| ZonedDateTime::now().date())
     }
 
-    /// Whether the week-number column is drawn: ISO numbers only fit Monday weeks.
+    /// Whether the week-number column is drawn, numbered by [`week_rule`](Self::week_rule).
     pub(crate) fn week_numbers_drawn(&self) -> bool {
-        self.show_week_numbers && self.first_weekday == Weekday::Monday
+        self.show_week_numbers
     }
 }

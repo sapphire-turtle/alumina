@@ -7,7 +7,7 @@ use alumina_datetime::jiff::civil::{Date, DateTime, Time};
 use alumina_datetime::{
     Calendar, CalendarConfig, CalendarIcons, CalendarState, CalendarView, DatePickerButton,
     DateTimePicker, DateTimePickerButton, Drum, Period, PeriodKind, PeriodPickerButton, TimeDrum,
-    TimePickerButton,
+    TimePickerButton, WeekRule,
 };
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
@@ -17,8 +17,13 @@ fn d(y: i16, m: i8, day: i8) -> Date {
 }
 
 fn config() -> CalendarConfig {
+    config_with(WeekRule::default())
+}
+
+fn config_with(rule: WeekRule) -> CalendarConfig {
     CalendarConfig::default()
         .today(d(2026, 11, 3))
+        .week_rule(rule)
         .show_week_numbers(true)
 }
 
@@ -38,17 +43,21 @@ struct Cal {
 }
 
 fn calendar(kinds: &[PeriodKind]) -> Harness<'static, Cal> {
+    calendar_with(kinds, config())
+}
+
+fn calendar_with(kinds: &[PeriodKind], config: CalendarConfig) -> Harness<'static, Cal> {
     let state = Cal {
         state: CalendarState::for_period(None, kinds, d(2026, 11, 3)),
         kinds: kinds.to_vec(),
         value: None,
     };
     Harness::builder().with_size([320.0, 330.0]).build_ui_state(
-        |ui, s: &mut Cal| {
+        move |ui, s: &mut Cal| {
             let r = Calendar::new("cal", &mut s.state)
                 .kinds(&s.kinds)
                 .selection(s.value)
-                .config(config())
+                .config(config.clone())
                 .show_clear(true)
                 .show(ui);
             if let Some(p) = r.picked {
@@ -84,6 +93,31 @@ fn picks_a_week_from_any_of_its_days() {
     h.run();
     assert_eq!(h.state().value, Some("2026-W45".parse().unwrap()));
     render(&mut h, "calendar_week");
+}
+
+#[test]
+fn a_us_week_starts_on_sunday_and_numbers_its_own_way() {
+    let mut h = calendar_with(&[PeriodKind::Week], config_with(WeekRule::Us));
+    h.run();
+    // The week-number column is drawn for a Sunday-starting calendar too, and its first
+    // row is the week that started Sun 2026-11-01.
+    let first = h.get_by_label("2026-W45us").rect();
+    let second = h.get_by_label("2026-W46us").rect();
+    assert!(
+        first.min.y < second.min.y,
+        "W45 at {} must be above W46 at {}",
+        first.min.y,
+        second.min.y
+    );
+    // 2026-11-03 is a Tuesday in that week.
+    h.get_by_label("2026-11-03").click();
+    h.run();
+    assert_eq!(h.state().value, Some("2026-W45us".parse().unwrap()));
+    // And the column's own number picks the same week.
+    h.get_by_label("2026-W45us").click();
+    h.run();
+    assert_eq!(h.state().value, Some("2026-W45us".parse().unwrap()));
+    render(&mut h, "calendar_week_us");
 }
 
 #[test]

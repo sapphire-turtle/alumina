@@ -266,8 +266,7 @@ impl<'a> Calendar<'a> {
                             state.cursor = today;
                             state.view = CalendarView::for_kind(state.kind);
                             state.anchor = None;
-                            picked =
-                                Some(Period::containing(state.kind, today, config.first_weekday));
+                            picked = Some(Period::containing(state.kind, today, config.week_rule));
                         }
                         if show_clear {
                             ui.with_layout(
@@ -504,7 +503,10 @@ impl GridCtx<'_, '_> {
                 weak,
             );
         }
-        for (i, wd) in weekdays_from(cfg.first_weekday).into_iter().enumerate() {
+        for (i, wd) in weekdays_from(cfg.week_rule.first_weekday())
+            .into_iter()
+            .enumerate()
+        {
             let r = Rect::from_min_size(
                 egui::pos2(col_x(first_col + i), rect.top()),
                 vec2(cell, heading_h),
@@ -518,7 +520,10 @@ impl GridCtx<'_, '_> {
             );
         }
 
-        let grid_start = week_start(month_start(self.state.cursor), cfg.first_weekday);
+        let grid_start = week_start(
+            month_start(self.state.cursor),
+            cfg.week_rule.first_weekday(),
+        );
         let date_at = |r: usize, c: usize| add_days(grid_start, (r * 7 + c) as i64);
 
         // The day under the pointer, for the hover preview of a week or a range.
@@ -532,7 +537,7 @@ impl GridCtx<'_, '_> {
             ((0..7).contains(&c) && (0..6).contains(&r)).then(|| date_at(r as usize, c as usize))
         });
         let preview = match (self.state.kind, hovered_date) {
-            (PeriodKind::Week, Some(d)) => Some(Period::week_of(d, cfg.first_weekday)),
+            (PeriodKind::Week, Some(d)) => Some(Period::week_of(d, cfg.week_rule.first_weekday())),
             (PeriodKind::Range, Some(d)) => self.state.anchor.map(|a| Period::range(a, d)),
             (PeriodKind::Range, None) => self.state.anchor.map(|a| Period::range(a, a)),
             _ => None,
@@ -563,7 +568,7 @@ impl GridCtx<'_, '_> {
                     hovered: can_pick && resp.hovered(),
                     ..Default::default()
                 };
-                let text = format!("{:02}", week_first.iso_week_date().week());
+                let text = format!("{:02}", cfg.week_rule.week_number(week_first));
                 paint_cell(ui, cell_rect, &text, &look);
                 if can_pick && resp.clicked() {
                     *self.picked = Some(week);
@@ -605,7 +610,7 @@ impl GridCtx<'_, '_> {
     }
 
     fn click_day(&mut self, date: Date) {
-        let first = self.config.first_weekday;
+        let rule = self.config.week_rule;
         *self.picked = match self.state.kind {
             PeriodKind::Range => match self.state.anchor.take() {
                 Some(a) => Some(Period::range(a, date)),
@@ -614,7 +619,7 @@ impl GridCtx<'_, '_> {
                     None
                 }
             },
-            kind => Some(Period::containing(kind, date, first)),
+            kind => Some(Period::containing(kind, date, rule)),
         };
     }
 
