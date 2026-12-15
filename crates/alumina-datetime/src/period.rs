@@ -83,12 +83,18 @@ impl Period {
     /// no such week number, so a number from another rule's year is refused rather than
     /// quietly wrapped into a neighbouring week.
     pub fn week_of_rule(year: i32, week: u32, rule: WeekRule) -> Option<Self> {
+        if !(1..=53).contains(&week) {
+            return None;
+        }
+        if rule == WeekRule::Iso {
+            return Period::iso_week(year, week);
+        }
         let jan1 = ymd(year, 1, 1)?;
         let first = rule.week_start(jan1);
-        let start = add_days(first, i64::from(week.saturating_sub(1)) * 7);
-        // The week must be the rule's own and carry the number asked for, so a number
-        // from another rule's year is refused rather than wrapped into a neighbour.
-        (rule.week_number_of_start(start)? == week).then_some(Period::Week { start })
+        let start = add_days(first, i64::from(week - 1) * 7);
+        // Check the owner year as well as the number, so date-boundary clamping or a
+        // neighbouring year's number cannot silently match the requested week.
+        (rule.week_year_and_number(start) == (year, week)).then_some(Period::Week { start })
     }
 
     /// The number of this week under `rule`: the week's own number, or `None` when this is
@@ -186,9 +192,8 @@ impl fmt::Display for Period {
                 // A US week: numbered from the Sunday of the week holding Jan 1 of the
                 // week's own year, and written `2026-W45us`, so it never reads as the
                 // ISO week of the same digits.
-                let year = i32::from(start.year());
-                let n = WeekRule::Us.week_number(start);
-                write!(f, "{year}-W{n:02}us")
+                let (year, n) = WeekRule::Us.week_year_and_number(start);
+                write!(f, "{year:04}-W{n:02}us")
             }
             Period::Week { .. } | Period::Range { .. } => write!(
                 f,
@@ -231,9 +236,13 @@ impl FromStr for Period {
         if let Some((y, w)) = s.split_once(['W', 'w']) {
             // The `us` suffix comes off the week part, leaving the `-` between year
             // and week where the ISO form has it.
-            let (w, rule, suffix) = match w.strip_suffix("us") {
-                Some(w) => (w, WeekRule::Us, "us"),
-                None => (w, WeekRule::Iso, ""),
+            let us = w
+                .get(w.len().saturating_sub(2)..)
+                .is_some_and(|suffix| suffix.eq_ignore_ascii_case("us"));
+            let (w, rule) = if us {
+                (&w[..w.len() - 2], WeekRule::Us)
+            } else {
+                (w, WeekRule::Iso)
             };
             let year = y
                 .strip_suffix('-')
@@ -241,8 +250,7 @@ impl FromStr for Period {
                 .parse()
                 .map_err(|_| err())?;
             let week = w.parse().map_err(|_| err())?;
-            let p = Period::week_of_rule(year, week, rule)
-                .ok_or_else(|| ParsePeriodError(format!("no week {year}-W{week}{suffix}")))?;
+            let p = Period::week_of_rule(year, week, rule).ok_or_else(err)?;
             return Ok(p);
         }
         if let Some((y, m)) = s.split_once('-') {
@@ -282,6 +290,9 @@ mod tests {
             "2026-11-03",
             "2026-W45",
             "2026-W01",
+            "2021-W01",
+            "2022-W01",
+            "2027-W01",
             "2026-11",
             "2026",
             "2026-11-01..2026-11-10",
@@ -310,6 +321,7 @@ mod tests {
             "26",
             "today",
             "2026-11-31",
+            "2026-Wéx",
             "1..2",
         ] {
             assert!(bad.parse::<Period>().is_err(), "{bad}");
@@ -360,10 +372,9 @@ mod tests {
 
     #[test]
     fn us_weeks_at_the_year_boundary_round_trip() {
-        // 2027-01-02 (Sat) is still in the US week that started Sun 2026-12-27,
-        // week 53 of 2026.
+        // 2027-01-02 (Sat) is in the week containing Jan 1, 2027's week 1.
         let p = Period::week_of(d(2027, 1, 2), WeekRule::Us.first_weekday());
-        assert_eq!(p.to_string(), "2026-W53us");
+        assert_eq!(p.to_string(), "2027-W01us");
         assert_eq!(Period::from_str(&p.to_string()).unwrap(), p);
         // 2027-01-03 (Sun) is the first Sunday of 2027, so it starts week 2 of 2027:
         // the week holding Jan 1 was week 1.
@@ -387,8 +398,65 @@ mod tests {
             "2026-W45us"
         );
         // A week number the rule does not have in that year is refused, not wrapped.
-        assert!(Period::week_of_rule(2026, 54, WeekRule::Us).is_none());
-        assert!(Period::week_of_rule(2026, 0, WeekRule::Us).is_none());
+        for rule in [WeekRule::Iso, WeekRule::Us] {
+            assert!(Period::week_of_rule(2026, 54, rule).is_none());
+            assert!(Period::week_of_rule(2026, 0, rule).is_none());
+            assert!(Period::week_of_rule(2026, u32::MAX, rule).is_none());
+        }
+        assert!(Period::week_of_rule(2027, 53, WeekRule::Us).is_none());
+    }
+
+    #[test]
+    fn us_week_suffix_is_case_insensitive() {
+        for text in ["2026-W45us", "2026-W45US", "2026-w45Us", "2026w45uS"] {
+            assert_eq!(text.parse::<Period>().unwrap().to_string(), "2026-W45us");
+        }
+        let error = "2026-W54us".parse::<Period>().unwrap_err().to_string();
+        assert_eq!(error, "not a date or period: \"2026-W54us\"");
+    }
+
+    #[test]
+    fn week_number_requires_a_matching_week_rule() {
+        let iso = "2026-W45".parse::<Period>().unwrap();
+        assert_eq!(iso.week_number(WeekRule::Iso), Some(45));
+        assert_eq!(iso.week_number(WeekRule::Us), None);
+        let us = "2026-W45us".parse::<Period>().unwrap();
+        assert_eq!(us.week_number(WeekRule::Us), Some(45));
+        assert_eq!(us.week_number(WeekRule::Iso), None);
+        for period in [
+            Period::Day(d(2026, 11, 3)),
+            Period::Month {
+                year: 2026,
+                month: 11,
+            },
+            Period::Year(2026),
+            Period::range(d(2026, 11, 1), d(2026, 11, 7)),
+        ] {
+            assert_eq!(period.week_number(WeekRule::Iso), None);
+            assert_eq!(period.week_number(WeekRule::Us), None);
+        }
+    }
+
+    #[test]
+    fn week_periods_round_trip_for_2020_through_2035() {
+        for year in 2020..=2035 {
+            let mut date = ymd(year, 1, 1).unwrap();
+            while date.year() == year as i16 {
+                for rule in [WeekRule::Iso, WeekRule::Us] {
+                    let period = Period::week_of(date, rule.first_weekday());
+                    assert_eq!(period.to_string().parse::<Period>().unwrap(), period);
+                    assert!((1..=53).contains(&rule.week_number(date)));
+                }
+                date = add_days(date, 1);
+            }
+            for week in 1..=53 {
+                assert_eq!(
+                    Period::week_of_rule(year, week, WeekRule::Iso),
+                    Period::iso_week(year, week),
+                    "{year}-W{week:02}"
+                );
+            }
+        }
     }
 
     #[test]

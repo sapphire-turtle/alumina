@@ -112,7 +112,7 @@ impl Labels {
 
 static ENGLISH: LazyLock<Arc<Labels>> = LazyLock::new(|| Arc::new(Labels::default()));
 
-/// What every calendar shares: the words, the first day of the week, today.
+/// What every calendar shares: the words, the week rule, today.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct CalendarConfig {

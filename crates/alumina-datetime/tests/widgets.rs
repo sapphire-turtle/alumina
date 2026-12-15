@@ -112,11 +112,15 @@ fn a_us_week_starts_on_sunday_and_numbers_its_own_way() {
     // 2026-11-03 is a Tuesday in that week.
     h.get_by_label("2026-11-03").click();
     h.run();
-    assert_eq!(h.state().value, Some("2026-W45us".parse().unwrap()));
-    // And the column's own number picks the same week.
-    h.get_by_label("2026-W45us").click();
+    let picked = h.state().value.unwrap();
+    assert_eq!(picked.first_day(), d(2026, 11, 1));
+    assert_eq!(picked.last_day(), d(2026, 11, 7));
+    // Clicking a different row in the week column must emit that row's week.
+    h.get_by_label("2026-W46us").click();
     h.run();
-    assert_eq!(h.state().value, Some("2026-W45us".parse().unwrap()));
+    let picked = h.state().value.unwrap();
+    assert_eq!(picked.first_day(), d(2026, 11, 8));
+    assert_eq!(picked.last_day(), d(2026, 11, 14));
     render(&mut h, "calendar_week_us");
 }
 
