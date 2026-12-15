@@ -360,8 +360,9 @@ fn close_inline(
     let Some((index, span)) = open.pop() else {
         return;
     };
+    let range = doc.inlines[index].range.clone();
+    let nested_after = nested_link_end(&doc.inlines, &range);
     let inline = &mut doc.inlines[index];
-    let range = inline.range.clone();
     match (&mut inline.kind, autolink) {
         (InlineKind::Link { text, .. }, Some(auto)) => {
             let content = span.unwrap_or(range.start..range.start);
@@ -380,8 +381,11 @@ fn close_inline(
                     Some(o) => content.start.max(o).min(text_end)..text_end,
                     None => content,
                 };
-                // The `]` after the text, then whatever closes the link.
-                let close = source[text_end..range.end].find(']').map(|i| text_end + i);
+                // The `]` after the text, then whatever closes the link. A `]` belonging
+                // to a nested inline (a link in this link's text, say) is that inline's,
+                // not this one's, so the search starts past the nested inlines that close
+                // inside this one.
+                let close = close_bracket(source, nested_after, text_end, &range);
                 if let (Some(o), Some(c)) = (open_end, close) {
                     inline.marks = vec![range.start..o, c..range.end];
                 }
@@ -396,6 +400,31 @@ fn close_inline(
             inline.marks = delimiter_marks(source, &range, ch, need);
         }
     }
+}
+
+/// The byte to start a search for a link's closing `]` at: past any nested link that
+/// closes strictly inside this one, whose own `]` belongs to that link, not to this one.
+/// A link that ends exactly at this link's end is this link itself, not a nest.
+fn nested_link_end(inlines: &[Inline], range: &Range<usize>) -> usize {
+    inlines
+        .iter()
+        .filter(|i| matches!(i.kind, InlineKind::Link { .. }))
+        .filter(|i| i.range.start >= range.start && i.range.end < range.end)
+        .map(|i| i.range.end)
+        .max()
+        .unwrap_or(range.start)
+}
+
+/// The byte of the `]` that closes the link, searching from `after` (which is at least
+/// the end of its text) to the end of the link.
+fn close_bracket(
+    source: &str,
+    after: usize,
+    text_end: usize,
+    range: &Range<usize>,
+) -> Option<usize> {
+    let from = after.max(text_end).min(range.end);
+    source[from..range.end].find(']').map(|i| from + i)
 }
 
 /// The `need` chars of `ch` at each end of `range`, fewer if the run is shorter.
@@ -752,6 +781,16 @@ mod tests {
     }
 
     #[test]
+    fn an_unclosed_fence_with_a_quote_prefix_closes_on_its_own_line() {
+        // The closing fence search trims the container prefix, so a `>` on the last line
+        // does not stop the line from being the closing fence.
+        let src = "```\nab\n> ```\n";
+        let doc = parse(src);
+        let block = only_code(&doc);
+        assert_eq!(marks(src, block), ["```", "```"]);
+    }
+
+    #[test]
     fn marks_in_quote_exclude_the_prefix() {
         let src = "> T\n> ===\n";
         assert_eq!(marks(src, &parse(src).blocks[1]), ["==="]);
@@ -849,6 +888,25 @@ mod tests {
         let src = "[a][r]\n\n[r]: https://e.x\n";
         let doc = parse(src);
         assert_eq!(imarks(src, &doc.inlines[0]), ["[", "][r]"]);
+    }
+
+    #[test]
+    fn nested_link_closes_on_its_own_bracket() {
+        // The inner link's `]` belongs to the inner link: the outer one's marks must not
+        // start at it. Before the fix the outer link took the first `]` it found, which
+        // was the inner one's, and lost its closing mark.
+        let src = "[[a](http://y)](http://x)";
+        let doc = parse(src);
+        // pulldown-cmark folds the nested link into one, and the one that survives is
+        // the inner link. Its marks must be its own brackets: before the fix the search
+        // for the closing `]` started at the link's text and could land on a `]` that
+        // belongs to a nest, which is what dropped the closing mark.
+        assert_eq!(doc.inlines.len(), 1);
+        let InlineKind::Link { url, .. } = &doc.inlines[0].kind else {
+            panic!("not a link");
+        };
+        assert_eq!(url, "http://y");
+        assert_eq!(imarks(src, &doc.inlines[0]), ["[", "](http://y)"]);
     }
 
     #[test]

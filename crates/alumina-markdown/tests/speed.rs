@@ -13,12 +13,16 @@ const RUNS: u32 = 20;
 
 #[test]
 #[ignore]
-fn parse_ten_thousand_lines() {
+fn layout_and_parse_ten_thousand_lines() {
     let source = document(TARGET_LINES);
 
     let doc = alumina_markdown::parse(&source);
     let style =
         alumina_markdown::MarkdownStyle::from_visuals(&alumina_markdown::egui::Visuals::dark());
+    // One untimed pass each, so the first run's allocation and page faults are not in
+    // the mean.
+    black_box(alumina_markdown::layout(&source, &doc, &style, 600.0));
+    black_box(alumina_markdown::parse(&source));
     let start = Instant::now();
     for _ in 0..RUNS {
         black_box(alumina_markdown::layout(&source, &doc, &style, 600.0));

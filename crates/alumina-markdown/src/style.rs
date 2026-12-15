@@ -21,8 +21,10 @@ pub struct MarkdownStyle {
     pub heading_sizes: [f32; 6],
     /// The colour of text.
     pub text_color: Color32,
-    /// The colour of strong text and headings. egui ships no bold face.
+    /// The colour of strong text. egui ships no bold face.
     pub strong_color: Color32,
+    /// The colour of headings, which defaults to [`strong_color`](Self::strong_color).
+    pub heading_color: Color32,
     /// The colour of marks: `#`, `*`, backticks, fences, bullets.
     pub mark_color: Color32,
     /// The colour of link text, which is also underlined.
@@ -44,6 +46,7 @@ impl MarkdownStyle {
             heading_sizes: [24.0, 20.0, 18.0, 16.0, 14.0, 14.0],
             text_color: visuals.text_color(),
             strong_color: visuals.strong_text_color(),
+            heading_color: visuals.strong_text_color(),
             mark_color: visuals.weak_text_color(),
             link_color: visuals.hyperlink_color,
             quote_color: visuals.weak_text_color(),
@@ -72,6 +75,7 @@ impl Hash for MarkdownStyle {
         for color in [
             self.text_color,
             self.strong_color,
+            self.heading_color,
             self.mark_color,
             self.link_color,
             self.quote_color,
