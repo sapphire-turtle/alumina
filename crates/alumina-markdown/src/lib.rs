@@ -21,21 +21,10 @@
 //! block quotes, links, thematic breaks and YAML front matter (a `---` on the first line to
 //! the next `---` or `...` line) are covered. Ticking a `[ ]` by clicking is not.
 //!
-//! ```no_run
-//! use alumina_markdown::{MarkdownEditor, MarkdownToolbar, egui};
-//!
-//! // Shown once per note: each gets an id of its own, shared by its toolbar and editor.
-//! fn note(ui: &mut egui::Ui, note_id: u64, text: &mut String) {
-//!     let id = ui.make_persistent_id(("note", note_id));
-//!     MarkdownToolbar::new(text, id).show(ui);
-//!     let output = MarkdownEditor::new(text).id(id).show(ui);
-//!     if let Some(url) = output.link_clicked {
-//!         // Open `url`.
-//!     }
-//! }
-//! ```
+//! The README's example is compiled as a doctest, so it cannot drift from the API.
 
 #![warn(missing_docs)]
+#![doc = include_str!("../README.md")]
 
 mod commands;
 mod editor;

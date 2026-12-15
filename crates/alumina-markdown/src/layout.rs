@@ -72,7 +72,7 @@ pub(crate) fn layout_highlighted(
                 let size = style.heading_sizes[usize::from((*level).clamp(1, 6)) - 1];
                 paint(&block.range, &|f| {
                     f.size = size;
-                    f.color = style.strong_color;
+                    f.color = style.heading_color;
                 });
             }
             BlockKind::Quote { .. } => paint(&block.range, &|f| f.color = style.quote_color),
@@ -87,13 +87,46 @@ pub(crate) fn layout_highlighted(
     for inline in &doc.inlines {
         match &inline.kind {
             InlineKind::Emphasis => paint(&inline.range, &|f| f.italics = true),
-            InlineKind::Strong => paint(&inline.range, &|f| f.color = style.strong_color),
+            InlineKind::Strong => {
+                // A strong inside a link keeps the link's colour: painting it afterwards
+                // would overwrite the link colour the outer inline already set.
+                let inside_link = doc.inlines.iter().any(|outer| {
+                    matches!(outer.kind, InlineKind::Link { .. })
+                        && outer.range.start <= inline.range.start
+                        && inline.range.end <= outer.range.end
+                        && outer.range != inline.range
+                });
+                if !inside_link {
+                    paint(&inline.range, &|f| f.color = style.strong_color);
+                }
+            }
             InlineKind::Strikethrough => paint(&inline.range, &|f| f.strike = true),
-            InlineKind::Code => paint(&inline.range, &|f| {
-                f.mono = true;
-                f.size = style.monospace.size;
-                f.background = style.code_background;
-            }),
+            InlineKind::Code => {
+                // Inside a heading the monospace size is scaled by the same factor as
+                // the heading's own text, so the code does not look shrunken next to it.
+                // Outside a heading the factor is 1 and the size is unchanged.
+                let scale = doc
+                    .blocks
+                    .iter()
+                    .filter(|b| matches!(b.kind, BlockKind::Heading { .. }))
+                    .filter(|b| {
+                        b.range.start <= inline.range.start && inline.range.end <= b.range.end
+                    })
+                    .filter_map(|b| match &b.kind {
+                        BlockKind::Heading { level } => {
+                            Some(style.heading_sizes[usize::from((*level).clamp(1, 6)) - 1])
+                        }
+                        _ => None,
+                    })
+                    .next_back()
+                    .map(|size| size / style.body.size)
+                    .unwrap_or(1.0);
+                paint(&inline.range, &|f| {
+                    f.mono = true;
+                    f.size = style.monospace.size * scale;
+                    f.background = style.code_background;
+                });
+            }
             InlineKind::Link { .. } => paint(&inline.range, &|f| {
                 f.color = style.link_color;
                 f.underline = true;
@@ -289,6 +322,43 @@ mod tests {
         let j = job("[ab](http://x)");
         assert_eq!(at(&j, 1).color, s.link_color);
         assert_ne!(at(&j, 1).underline, Stroke::NONE);
+    }
+
+    #[test]
+    fn heading_colour_is_its_own() {
+        let s = MarkdownStyle {
+            heading_color: egui::Color32::from_rgb(1, 2, 3),
+            ..style()
+        };
+        let j = layout("# Big\n", &parse("# Big\n"), &s, 300.0);
+        assert_eq!(at(&j, 2).color, s.heading_color);
+        // Strong text keeps `strong_color`, so the two can be told apart.
+        let j = layout("**b**\n", &parse("**b**\n"), &s, 300.0);
+        assert_eq!(at(&j, 2).color, s.strong_color);
+    }
+
+    #[test]
+    fn heading_inline_code_is_scaled_not_shrunk() {
+        let s = style();
+        let plain = job("`ab`");
+        let in_heading = job("# `ab`\n");
+        let scale = s.heading_sizes[0] / s.body.size;
+        assert_eq!(
+            at(&in_heading, 3).font_id.size,
+            s.monospace.size * scale,
+            "a heading's inline code scales with the heading, not to the body monospace size"
+        );
+        assert_ne!(at(&plain, 1).font_id.size, at(&in_heading, 3).font_id.size);
+    }
+
+    #[test]
+    fn a_link_inside_strong_keeps_the_link_colour() {
+        let s = style();
+        let j = job("**[ab](http://x)**");
+        assert_eq!(at(&j, 3).color, s.link_color);
+        // The other way round, the strong inside the link keeps the link's colour too.
+        let j = job("[**ab**](http://x)");
+        assert_eq!(at(&j, 3).color, s.link_color);
     }
 
     #[test]
