@@ -6,7 +6,9 @@ use jiff::civil::{Date, DateTime, Time};
 
 use crate::drum::to_12h;
 use crate::icons::small_button;
-use crate::{Calendar, CalendarConfig, CalendarState, DayBadge, Labels, Period, PeriodKind, TimeDrum};
+use crate::{
+    Calendar, CalendarConfig, CalendarState, DayBadge, Labels, Period, PeriodKind, TimeDrum,
+};
 
 const DAY_FMT: &str = "%Y-%m-%d";
 
@@ -359,7 +361,11 @@ impl TimeFormat {
         // English keeps the %I zero-pad ("03:00 PM"); a Japanese word reads unpadded
         // ("午後 3:00"), matching how the hour is spoken.
         let pad = labels.am.len() <= 2 && labels.pm.len() <= 2;
-        let h = if pad { format!("{h:02}") } else { h.to_string() };
+        let h = if pad {
+            format!("{h:02}")
+        } else {
+            h.to_string()
+        };
         let clock = if self.seconds {
             format!("{h}:{:02}:{:02}", time.minute(), time.second())
         } else {
