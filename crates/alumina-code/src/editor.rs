@@ -2,54 +2,16 @@
 //! brackets for the [`indent`](crate::indent) edits.
 
 use std::hash::{Hash, Hasher};
-use std::ops::Range;
 use std::sync::Arc;
 
-use egui::text::{CCursor, CCursorRange, LayoutJob};
-use egui::text_edit::{TextEditOutput, TextEditState};
-use egui::{Context, Event, FocusDirection, Id, ImeEvent, Key, Modifiers, TextEdit, Ui};
+use egui::text::LayoutJob;
+use egui::text_edit::TextEditOutput;
+use egui::{Context, Event, FocusDirection, Id, Key, Modifiers, TextEdit, Ui};
+
+use crate::editor_parts::{apply, scroll_to_cursor, selection, take_ime_enters};
 
 use crate::highlight::{CodeTheme, Highlighter, highlighted_job};
-use crate::indent::{Edit, Indent, backspace, close, indent, newline, outdent};
-
-/// The byte offset of char `c` in `s`; past the end, `s.len()`.
-fn char_to_byte(s: &str, c: usize) -> usize {
-    s.char_indices().nth(c).map_or(s.len(), |(b, _)| b)
-}
-
-/// The char index of byte `b` in `s`; past the end, the char count.
-fn byte_to_char(s: &str, b: usize) -> usize {
-    s.char_indices().take_while(|(i, _)| *i < b).count()
-}
-
-/// The selection of the editor `id` in bytes of `text`; `None` if it has no cursor yet.
-fn selection(ctx: &Context, id: Id, text: &str) -> Option<Range<usize>> {
-    let range = TextEditState::load(ctx, id)?.cursor.char_range()?;
-    let [start, end] = range.sorted_cursors();
-    Some(char_to_byte(text, start.index.0)..char_to_byte(text, end.index.0))
-}
-
-fn char_range(text: &str, bytes: Range<usize>) -> CCursorRange {
-    CCursorRange::two(
-        CCursor::new(byte_to_char(text, bytes.start)),
-        CCursor::new(byte_to_char(text, bytes.end)),
-    )
-}
-
-/// Apply `edit` to the editor `id` holding `text`, as one step for its undo.
-fn apply(ctx: &Context, id: Id, text: &mut String, edit: &Edit) {
-    let mut state = TextEditState::load(ctx, id).unwrap_or_default();
-    let mut undoer = state.undoer();
-    if let Some(before) = state.cursor.char_range() {
-        undoer.add_undo(&(before, text.clone()));
-    }
-    edit.apply(text);
-    let after = char_range(text, edit.selection.clone());
-    state.cursor.set_char_range(Some(after));
-    undoer.add_undo(&(after, text.clone()));
-    state.set_undoer(undoer);
-    state.store(ctx, id);
-}
+use crate::indent::{Indent, backspace, close, indent, newline, outdent};
 
 /// A key the editor takes.
 #[derive(Clone, Copy)]
@@ -205,48 +167,6 @@ fn take_keys(ui: &Ui, id: Id, text: &mut String, unit: Indent) -> bool {
         ui.memory_mut(|m| m.move_focus(FocusDirection::None));
     }
     changed
-}
-
-/// Follow the IME through `events`, starting `composing` or not, and drop each Enter
-/// pressed while a composition is open: it commits the conversion. Eframe's native and web
-/// integrations drop such an Enter themselves, but an integration that delivers an Enter key
-/// with the commit would have egui turn it into a newline.
-///
-/// Returns whether a composition is still open, and whether `events` hold a preedit or a
-/// commit.
-fn take_ime_enters(events: &mut Vec<Event>, mut composing: bool) -> (bool, bool) {
-    let mut ime = false;
-    events.retain(|e| match e {
-        Event::Ime(ImeEvent::Preedit { text, .. }) => {
-            ime = true;
-            composing = !text.is_empty();
-            true
-        }
-        Event::Ime(ImeEvent::Commit(_)) => {
-            ime = true;
-            composing = false;
-            true
-        }
-        // egui-winit discards winit's `Ime::Enabled`/`Disabled`; this is for other
-        // integrations.
-        #[allow(deprecated)]
-        Event::Ime(ImeEvent::Disabled) => {
-            composing = false;
-            true
-        }
-        // Plain typing: whatever composition there was is over.
-        Event::Text(_) => {
-            composing = false;
-            true
-        }
-        Event::Key {
-            key: Key::Enter,
-            pressed: true,
-            ..
-        } => !composing,
-        _ => true,
-    });
-    (composing, ime)
 }
 
 /// The font and colour a `TextEdit` draws its text in.
@@ -466,18 +386,6 @@ fn show_edit<'a>(
         .show(ui)
 }
 
-/// Scroll the primary cursor of `out` into view, as the `TextEdit` does after its own edits.
-/// (Its cursor blink cannot be reset from outside egui.)
-fn scroll_to_cursor(ui: &Ui, out: &TextEditOutput) {
-    let galley = &out.galley;
-    let Some(range) = out.state.cursor.range(galley) else {
-        return;
-    };
-    let offset = out.galley_pos.to_vec2() - egui::vec2(galley.rect.left(), 0.0);
-    let rect = galley.pos_from_cursor(range.primary).translate(offset);
-    ui.scroll_to_rect(rect, None);
-}
-
 impl std::fmt::Debug for CodeEditor<'_> {
     /// A `dyn Highlighter` is not `Debug`: only whether there is one is shown.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -517,7 +425,7 @@ impl std::fmt::Debug for CodeOutput {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::editor_parts::{byte_to_char, char_to_byte};
 
     #[test]
     fn converts_between_chars_and_bytes() {

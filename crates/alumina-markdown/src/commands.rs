@@ -27,6 +27,15 @@ impl Edit {
     }
 }
 
+impl alumina_code::editor_parts::Editable for Edit {
+    fn apply(&self, text: &mut String) {
+        Edit::apply(self, text)
+    }
+    fn selection(&self) -> Range<usize> {
+        self.selection.clone()
+    }
+}
+
 /// Something the editor can do to the selection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]

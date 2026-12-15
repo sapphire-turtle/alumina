@@ -58,6 +58,7 @@
 #![warn(missing_docs)]
 
 mod editor;
+pub mod editor_parts;
 mod highlight;
 mod indent;
 
