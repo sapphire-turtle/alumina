@@ -7,7 +7,7 @@ use alumina_datetime::jiff::civil::{Date, DateTime, Time};
 use alumina_datetime::{
     Calendar, CalendarConfig, CalendarIcons, CalendarState, CalendarView, DatePickerButton,
     DateTimePicker, DateTimePickerButton, Drum, Labels, Period, PeriodKind, PeriodPickerButton,
-     TimeDrum,  TimeFormat, TimePickerButton, WeekRule,  parse_time,
+    TimeDrum, TimeFormat, TimePickerButton, WeekRule, parse_time,
 };
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
