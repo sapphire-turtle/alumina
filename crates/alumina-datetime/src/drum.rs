@@ -420,6 +420,23 @@ impl Widget for TimeDrum<'_> {
             ui.spacing_mut().item_spacing.x = 2.0;
             let mut changed = false;
             let hours = if hour12 { 1..=12 } else { 0..=23 };
+            let ampm = |v: i32| {
+                if v == 0 {
+                    labels.am.clone()
+                } else {
+                    labels.pm.clone()
+                }
+            };
+            // AM/PM before the hour when `ampm_first`, after the minutes otherwise.
+            if hour12 && labels.ampm_first {
+                changed |= ui
+                    .add(
+                        Drum::new((id_salt, "ampm"), &mut pm, 0..=1)
+                            .format(ampm)
+                            .visible_rows(visible_rows),
+                    )
+                    .changed();
+            }
             changed |= ui
                 .add(
                     Drum::new((id_salt, "h"), &mut hour, hours)
@@ -449,12 +466,11 @@ impl Widget for TimeDrum<'_> {
                     )
                     .changed();
             }
-            if hour12 {
-                let (am, pm_text) = (labels.am.clone(), labels.pm.clone());
+            if hour12 && !labels.ampm_first {
                 changed |= ui
                     .add(
                         Drum::new((id_salt, "ampm"), &mut pm, 0..=1)
-                            .format(move |v| if v == 0 { am.clone() } else { pm_text.clone() })
+                            .format(ampm)
                             .visible_rows(visible_rows),
                     )
                     .changed();
