@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2](https://github.com/sapphire-turtle/alumina/compare/alumina-datetime-v0.3.1...alumina-datetime-v0.3.2) - 2026-12-17
+
+### Added
+
+- *(datetime)* Japanese headings and 12-hour AM/PM placement ([#37](https://github.com/sapphire-turtle/alumina/pull/37))
+
+### Fixed
+
+- *(datetime)* review fixes — padding, labels-aware parsing, demo
+
+### Other
+
+- *(datetime)* rustfmt the PR's imports and padding branch
+
 ## [0.3.1](https://github.com/sapphire-turtle/alumina/compare/alumina-datetime-v0.3.0...alumina-datetime-v0.3.1) - 2026-12-10
 
 ### Other
