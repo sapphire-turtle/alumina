@@ -91,6 +91,9 @@ fn japanese() -> Labels {
     l.pm = "午後".into();
     l.none = "未設定".into();
     l.period_hint = "2026-11-03、2026-W45、2026-11、2026 …".into();
+    l.month_heading = "{year}年{month}".into();
+    l.year_heading = "{year}年".into();
+    l.ampm_first = true;
     l
 }
 

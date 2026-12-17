@@ -40,6 +40,14 @@ pub struct Labels {
     pub none: String,
     /// The text field's hint in the period picker.
     pub period_hint: String,
+    /// How the month heading reads: `{month}` for the month name, `{year}` for the year.
+    /// English default: `"{month} {year}"` (November 2026). Japanese: `"{year}年{month}"`.
+    pub month_heading: String,
+    /// How the year heading reads in the months view: `{year}` for the year.
+    /// English default: `"{year}"`. Japanese: `"{year}年"`.
+    pub year_heading: String,
+    /// Whether AM/PM comes before the hour (Japanese) or after (English).
+    pub ampm_first: bool,
 }
 
 impl Default for Labels {
@@ -82,6 +90,9 @@ impl Default for Labels {
             pm: "PM".into(),
             none: "—".into(),
             period_hint: "2026-11-03, 2026-W45, 2026-11, 2026 …".into(),
+            month_heading: "{month} {year}".into(),
+            year_heading: "{year}".into(),
+            ampm_first: false,
         }
     }
 }
@@ -97,6 +108,18 @@ impl Labels {
 
     pub fn weekday_short(&self, day: Weekday) -> &str {
         &self.weekdays_short[day.to_monday_zero_offset() as usize]
+    }
+
+    /// The month heading, formatted with `{month}` and `{year}` substituted.
+    pub fn format_month_heading(&self, month: u32, year: i32) -> String {
+        self.month_heading
+            .replace("{month}", self.month(month))
+            .replace("{year}", &year.to_string())
+    }
+
+    /// The year heading, formatted with `{year}` substituted.
+    pub fn format_year_heading(&self, year: i32) -> String {
+        self.year_heading.replace("{year}", &year.to_string())
     }
 
     pub fn kind(&self, kind: PeriodKind) -> &str {

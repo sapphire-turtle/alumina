@@ -32,7 +32,7 @@ pub use labels::{CalendarConfig, Labels};
 pub use period::{ParsePeriodError, Period, PeriodKind};
 pub use picker::{
     DatePickerButton, DateTimePicker, DateTimePickerButton, PeriodPickerButton, TimeFormat,
-    TimePickerButton,
+    TimePickerButton, parse_time,
 };
 
 pub use egui;
