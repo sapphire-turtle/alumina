@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2](https://github.com/sapphire-turtle/alumina/compare/alumina-code-v0.1.1...alumina-code-v0.1.2) - 2026-12-17
+
+### Fixed
+
+- *(deps)* alumina-code 0.1.2, not 0.2.0 — #58's API change is additive
+- *(deps)* alumina-code 0.2.0, so alumina-markdown builds against the published crate
+
+### Other
+
+- *(code,markdown)* share the editor helpers via alumina_code::editor_parts ([#33](https://github.com/sapphire-turtle/alumina/pull/33)) ([#58](https://github.com/sapphire-turtle/alumina/pull/58))
+
 ## [0.1.1](https://github.com/sapphire-turtle/alumina/compare/alumina-code-v0.1.0...alumina-code-v0.1.1) - 2026-12-10
 
 ### Fixed
