@@ -24,6 +24,7 @@ mod labels;
 mod period;
 mod picker;
 
+pub use calc::WeekRule;
 pub use calendar::{Calendar, CalendarResponse, CalendarState, CalendarView, DayBadge};
 pub use drum::{Drum, TimeDrum};
 pub use icons::CalendarIcons;
