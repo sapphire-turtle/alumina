@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0](https://github.com/sapphire-turtle/alumina/compare/alumina-datetime-v0.3.2...alumina-datetime-v0.4.0) - 2026-12-21
+
+### Added
+
+- *(datetime)* a week rule pairs the week's start day with its numbering ([#36](https://github.com/sapphire-turtle/alumina/pull/36))
+
+### Fixed
+
+- *(alumina-datetime)* correct week-rule parsing and year boundaries
+- *(datetime)* correct US week_number for year-boundary weeks
+
+### Other
+
+- Merge pull request #63 from sapphire-turtle/maintain/alumina-datetime-week-rule-merge
+- *(alumina-datetime)* cargo fmt the widget test imports
+- Merge branch 'main' into maintain/alumina-datetime-week-rule
+
 ## [0.3.2](https://github.com/sapphire-turtle/alumina/compare/alumina-datetime-v0.3.1...alumina-datetime-v0.3.2) - 2026-12-17
 
 ### Added
