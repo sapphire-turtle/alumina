@@ -27,7 +27,8 @@ fn main() {
 fn render_rgba(svg: &[u8], size: u32) -> Vec<u8> {
     use resvg::{tiny_skia, usvg};
 
-    let tree = usvg::Tree::from_data(svg, &usvg::Options::default()).expect("parsing the icon SVG");
+    let tree = usvg::Tree::from_data(svg, &usvg::Options::default(), &usvg::Resolvers::default())
+        .expect("parsing the icon SVG");
     let mut pixmap = tiny_skia::Pixmap::new(size, size).expect("a non-empty icon");
     let (w, h) = (tree.size().width(), tree.size().height());
     let scale = size as f32 / w.max(h);
