@@ -45,6 +45,12 @@ pub(crate) fn add_days(date: Date, days: i64) -> Date {
         .map_or(date, |span| date.saturating_add(span))
 }
 
+/// The year a US week starting on `start` is numbered in: its Saturday's year, so
+/// the week containing Jan 1 belongs to that year even when it opens in December.
+fn week_owner_year(start: Date) -> i32 {
+    i32::from(add_days(start, 6).year())
+}
+
 /// The first day of the week `date` falls in, weeks starting on `first`.
 pub fn week_start(date: Date, first: Weekday) -> Date {
     let back = date.weekday().since(first);
@@ -63,6 +69,74 @@ pub fn weekdays_from(first: Weekday) -> [Weekday; 7] {
         out[i] = out[i - 1].next();
     }
     out
+}
+
+/// How weeks are numbered and which day they start on, as a pair (issue #36).
+///
+/// The two choices are not independent: a numbering rule names the day its week
+/// numbers start on, so combining them freely would leave contradictions. This enum is
+/// deliberately exhaustive so callers can build a complete toggle over its rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum WeekRule {
+    /// ISO 8601: weeks start on Monday, the week holding Jan 4 is week 1.
+    /// The default, and what the crate used before `WeekRule` existed.
+    #[default]
+    Iso,
+    /// US convention: weeks start on Sunday, and the week containing Jan 1 is week 1
+    /// of that year. A week belongs to its Saturday's year, so a week that opens in
+    /// December and contains Jan 1 is the new year's week 1. Every year has a week 1.
+    Us,
+}
+
+impl WeekRule {
+    /// The day weeks start on under this rule.
+    pub fn first_weekday(self) -> Weekday {
+        match self {
+            WeekRule::Iso => Weekday::Monday,
+            WeekRule::Us => Weekday::Sunday,
+        }
+    }
+
+    /// The number of `date`'s week under this rule.
+    ///
+    /// ISO counts from the Monday of the week holding Jan 4 (its week 1 always has
+    /// four or more days of the new year); US counts from the Sunday of the week
+    /// holding Jan 1. A US week belongs to its Saturday's year, including when that
+    /// year differs from its Sunday's, so the week containing Jan 1 is always week 1.
+    pub fn week_number(self, date: Date) -> u32 {
+        self.week_year_and_number(date).1
+    }
+
+    /// The year and number of `date`'s week under this rule. The year is the ISO
+    /// week-numbering year or, for US weeks, the year of the week's Saturday.
+    pub(crate) fn week_year_and_number(self, date: Date) -> (i32, u32) {
+        match self {
+            WeekRule::Iso => {
+                let week = date.iso_week_date();
+                (i32::from(week.year()), week.week() as u32)
+            }
+            WeekRule::Us => {
+                let start = week_start(date, Weekday::Sunday);
+                let owner = week_owner_year(start);
+                let first =
+                    ymd(owner, 1, 1).map_or(start, |jan1| week_start(jan1, Weekday::Sunday));
+                // The owner is the week's Saturday's year, hence start >= first.
+                let days = start.since(first).map_or(0, |span| span.get_days());
+                (owner, (days / 7) as u32 + 1)
+            }
+        }
+    }
+
+    /// The Monday (ISO) or Sunday (US) of the week `date` falls in.
+    pub fn week_start(self, date: Date) -> Date {
+        week_start(date, self.first_weekday())
+    }
+
+    /// The week number of the week whose first day is `start`, when `start` is the
+    /// rule's own first weekday; `None` for a week started on the wrong day.
+    pub fn week_number_of_start(self, start: Date) -> Option<u32> {
+        (start.weekday() == self.first_weekday()).then(|| self.week_number(start))
+    }
 }
 
 #[cfg(test)]
@@ -98,5 +172,89 @@ mod tests {
         assert_eq!(week_start(d(2026, 11, 1), Weekday::Monday), d(2026, 10, 26));
         assert_eq!(week_start(d(2026, 11, 2), Weekday::Monday), d(2026, 11, 2));
         assert_eq!(weekdays_from(Weekday::Sunday)[6], Weekday::Saturday);
+    }
+}
+
+#[cfg(test)]
+mod week_rule_tests {
+    use super::*;
+
+    fn d(y: i16, m: i8, day: i8) -> Date {
+        Date::new(y, m, day).unwrap()
+    }
+
+    #[test]
+    fn us_week_starts_on_sunday() {
+        // 2026-11-03 is a Tuesday; the US week started Sunday 2026-11-01.
+        assert_eq!(WeekRule::Us.week_start(d(2026, 11, 3)), d(2026, 11, 1));
+        // ISO starts the same week on Monday 2026-11-02.
+        assert_eq!(WeekRule::Iso.week_start(d(2026, 11, 3)), d(2026, 11, 2));
+        assert_eq!(WeekRule::default(), WeekRule::Iso);
+        assert_eq!(WeekRule::Us.first_weekday(), Weekday::Sunday);
+    }
+
+    #[test]
+    fn us_week_numbers() {
+        // 2026-01-01 is a Thursday: its US week started Sun 2025-12-28 and is 2026's
+        // week 1 because the week contains Jan 1.
+        assert_eq!(WeekRule::Us.week_year_and_number(d(2026, 1, 1)), (2026, 1));
+        // The week before — Sun 2025-12-21 .. Sat 2025-12-27 — is week 52 of 2025.
+        assert_eq!(WeekRule::Us.week_number(d(2025, 12, 27)), 52);
+        // The next Sunday, 2026-01-04, is 2026's first Sunday, so it opens 2026 as
+        // week 2: the week holding Jan 1 is already week 1.
+        assert_eq!(WeekRule::Us.week_number(d(2026, 1, 4)), 2);
+        // 2026-11-03 (Tue) is in the week of Sun 2026-11-01, which is 2026's week 45
+        // counted from 2026-01-04.
+        assert_eq!(WeekRule::Us.week_number(d(2026, 11, 3)), 45);
+    }
+
+    #[test]
+    fn iso_unchanged() {
+        assert_eq!(WeekRule::Iso.week_number(d(2026, 11, 3)), 45);
+        // 2027-01-01 is a Friday; its ISO week belongs to ISO year 2026, week 53.
+        assert_eq!(WeekRule::Iso.week_number(d(2027, 1, 1)), 53);
+    }
+
+    #[test]
+    fn weeks_crossing_the_year_boundary() {
+        // US: 2027 opens on a Friday, so Sun 2026-12-27 .. Sat 2027-01-02 contains
+        // Jan 1 and is 2027's week 1.
+        assert_eq!(
+            WeekRule::Us.week_year_and_number(d(2026, 12, 27)),
+            (2027, 1)
+        );
+        assert_eq!(WeekRule::Us.week_year_and_number(d(2027, 1, 2)), (2027, 1));
+        // 2027-01-03 (Sun) opens the following week, 2027's week 2.
+        assert_eq!(WeekRule::Us.week_number(d(2027, 1, 3)), 2);
+        // A December Sunday that is not the last one stays in its own year: 2026-12-20
+        // is week 52, counted from 2026-01-04.
+        assert_eq!(WeekRule::Us.week_number(d(2026, 12, 20)), 52);
+        // 2023 opens on a Sunday. The preceding week belongs wholly to 2022 and is
+        // its week 53, counted from 2022-W01's start on 2021-12-26. 2023-01-01..07
+        // is 2023's week 1; neither subtraction can go negative.
+        assert_eq!(
+            WeekRule::Us.week_year_and_number(d(2022, 12, 25)),
+            (2022, 53)
+        );
+        assert_eq!(
+            WeekRule::Us.week_year_and_number(d(2022, 12, 31)),
+            (2022, 53)
+        );
+        assert_eq!(WeekRule::Us.week_year_and_number(d(2023, 1, 1)), (2023, 1));
+        assert_eq!(WeekRule::Us.week_year_and_number(d(2023, 1, 7)), (2023, 1));
+        // ISO: 2027-01-01..03 still belong to ISO week 53 of 2026.
+        assert_eq!(WeekRule::Iso.week_number(d(2027, 1, 3)), 53);
+        // And 2028-01-01 is a Saturday; its ISO week is week 52 of 2027.
+        assert_eq!(WeekRule::Iso.week_number(d(2028, 1, 1)), 52);
+    }
+
+    #[test]
+    fn week_number_of_start_rejects_wrong_day() {
+        let us = WeekRule::Us.week_start(d(2026, 11, 3));
+        assert_eq!(WeekRule::Us.week_number_of_start(us), Some(45));
+        assert_eq!(WeekRule::Us.week_number_of_start(d(2026, 11, 2)), None);
+        let iso = WeekRule::Iso.week_start(d(2026, 11, 3));
+        assert_eq!(WeekRule::Iso.week_number_of_start(iso), Some(45));
+        assert_eq!(WeekRule::Iso.week_number_of_start(d(2026, 11, 1)), None);
     }
 }
