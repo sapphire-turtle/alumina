@@ -257,4 +257,58 @@ mod week_rule_tests {
         assert_eq!(WeekRule::Iso.week_number_of_start(iso), Some(45));
         assert_eq!(WeekRule::Iso.week_number_of_start(d(2026, 11, 1)), None);
     }
+
+    /// The two `map_or` fallbacks in [`WeekRule::week_year_and_number`] are
+    /// unreachable, and this pins why.
+    ///
+    /// `week_year_and_number` falls back to `start` when `ymd(owner, 1, 1)` fails
+    /// and to `0` days when `start.since(first)` fails. Both are dead: `owner` is
+    /// the year of `start + 6`, so Jan 1 of `owner` always exists as a `Date`, and
+    /// `first` — the Sunday of that Jan 1 — is never after `start`, because a US
+    /// week belongs to its Saturday's year. A change that breaks either half would
+    /// silently shift a week number rather than fail, so the invariant is asserted
+    /// directly instead of through the numbers.
+    #[test]
+    fn us_week_year_fallbacks_are_unreachable() {
+        // (1) `ymd(owner, 1, 1)` succeeds for every year `owner` can take. `owner`
+        // comes from `add_days(start, 6).year()`, so it is a `Date`'s own year and
+        // always fits the `i16` that `ymd` converts to — the ends of jiff's range
+        // included, which is where such a conversion could otherwise fail.
+        for year in [-9999, -1, 0, 1, 2026, 9999] {
+            assert!(ymd(year, 1, 1).is_some(), "ymd({year}, 1, 1) must succeed");
+        }
+
+        // (2) `start >= first` for every date, so `since` cannot fail and cannot
+        // be negative. The cases are the ones that straddle a year boundary, where
+        // `owner` differs from the date's own year.
+        for &(y, m, day) in &[
+            (2026, 1, 1),   // Jan 1, a Thursday: its week opened in December 2025
+            (2026, 12, 31), // Dec 31: its week's Saturday is in 2027
+            (2022, 12, 25), // the boundary the existing tests already cover
+            (2023, 1, 1),
+            (2027, 1, 2),  // the Saturday of the week holding Jan 1 2027
+            (2026, 6, 15), // an ordinary mid-year date, as a control
+        ] {
+            let date = d(y, m, day);
+            let start = week_start(date, Weekday::Sunday);
+            let owner = week_owner_year(start);
+            let first = week_start(
+                ymd(owner, 1, 1).expect("owner's Jan 1 exists"),
+                Weekday::Sunday,
+            );
+            let days = start
+                .since(first)
+                .expect("first is never after start")
+                .get_days();
+            assert!(
+                days >= 0,
+                "start {start:?} must not precede first {first:?} for {date:?}"
+            );
+            // And the week number it yields is the one the numbering rule gives.
+            assert_eq!(
+                WeekRule::Us.week_year_and_number(date),
+                (owner, (days / 7) as u32 + 1)
+            );
+        }
+    }
 }
