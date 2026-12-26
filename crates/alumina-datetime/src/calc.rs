@@ -257,4 +257,48 @@ mod week_rule_tests {
         assert_eq!(WeekRule::Iso.week_number_of_start(iso), Some(45));
         assert_eq!(WeekRule::Iso.week_number_of_start(d(2026, 11, 1)), None);
     }
+    #[test]
+    fn us_fallbacks_are_unreachable() {
+        // week_year_and_number has two map_or fallbacks that the invariant in the
+        // comment ("The owner is the week's Saturday's year, hence start >= first")
+        // makes unreachable. This test pins that invariant so a future change that
+        // breaks it is caught here rather than silently changing the week number.
+
+        // 1. ymd(owner, 1, 1) always succeeds for any valid year.
+        //    owner is derived from add_days(start, 6).year(), which is always a
+        //    valid i32 in jiff's -9999..9999 range, so ymd always returns Some.
+        for year in [-9999, -1, 0, 1, 2026, 9999] {
+            assert!(
+                ymd(year, 1, 1).is_some(),
+                "ymd({year}, 1, 1) should succeed"
+            );
+        }
+
+        // 2. start.since(first) always succeeds and is always >= 0.
+        //    first is the Sunday of Jan 1 of the owner year.
+        //    start is the Sunday of the week containing date.
+        //    The owner year is the year of start+6 (the Saturday), so start is
+        //    always >= first by construction.
+        let test_cases = [
+            (2026, 1, 1),   // Jan 1 itself — start is the Sunday of that week
+            (2026, 12, 31), // Dec 31 — start is the Sunday of that week
+            (2022, 12, 25), // year-boundary case from existing tests
+            (2023, 1, 1),   // Jan 1 of the next year
+            (2027, 1, 2),   // Sat of the week containing Jan 1 2027
+        ];
+        for &(y, m, day) in &test_cases {
+            let date = d(y, m, day);
+            let start = week_start(date, Weekday::Sunday);
+            let owner = week_owner_year(start);
+            let first = week_start(ymd(owner, 1, 1).unwrap(), Weekday::Sunday);
+            let days = start.since(first).unwrap().get_days();
+            assert!(
+                days >= 0,
+                "start {:?} should be >= first {:?} for date {:?}",
+                start,
+                first,
+                date
+            );
+        }
+    }
 }
