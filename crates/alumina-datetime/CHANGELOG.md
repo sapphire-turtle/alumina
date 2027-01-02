@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1](https://github.com/sapphire-turtle/alumina/compare/alumina-datetime-v0.4.0...alumina-datetime-v0.4.1) - 2027-01-02
+
+### Other
+
+- *(datetime)* pin the US week-year invariant that makes the map_or fallbacks unreachable
+- *(datetime)* pin the US week-year invariant that makes the map_or fallbacks unreachable
+
 ## [0.4.0](https://github.com/sapphire-turtle/alumina/compare/alumina-datetime-v0.3.2...alumina-datetime-v0.4.0) - 2026-12-21
 
 ### Added
